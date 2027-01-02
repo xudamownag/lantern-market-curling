@@ -8,20 +8,20 @@ export function planAiShot(state) {
   const shot = closestStone(state.stones);
   const lastStone = state.shotIndex === state.order.length - 1;
   if (shot && shot.team === 'you' && stoneDistanceToButton(shot) < 58) {
-    return aimAt(shot.x, shot.y, 0.94, 'takeout', 'AI SKIP calls TAKEOUT');
+    return aimAt(shot.x, shot.y, 0.94, 'takeout', 'AI SKIP calls TAKEOUT', state);
   }
   if (shot && shot.team === 'ai' && !lastStone && stonesInHouse(state.stones).length >= 2) {
-    return aimAt(SHEET.houseX - 150, SHEET.houseY + (mine.length % 2 ? 34 : -34), 0.5, 'guard', 'AI SKIP calls GUARD');
+    return aimAt(SHEET.houseX - 150, SHEET.houseY + (mine.length % 2 ? 34 : -34), 0.5, 'guard', 'AI SKIP calls GUARD', state);
   }
-  if (theirs.length && !shot) return aimAt(SHEET.houseX - 8, SHEET.houseY, 0.64, 'draw', 'AI SKIP calls DRAW');
+  if (theirs.length && !shot) return aimAt(SHEET.houseX - 8, SHEET.houseY, 0.64, 'draw', 'AI SKIP calls DRAW', state);
   return aimAt(SHEET.houseX + (lastStone ? 0 : 16), SHEET.houseY + (lastStone ? 0 : -14), lastStone ? 0.66 : 0.62, 'draw',
-    lastStone ? 'AI SKIP · HAMMER DRAW' : 'AI SKIP calls DRAW');
+    lastStone ? 'AI SKIP · HAMMER DRAW' : 'AI SKIP calls DRAW', state);
 }
 
-function aimAt(tx, ty, power, type, call) {
+function aimAt(tx, ty, power, type, call, state) {
   const angle = Math.atan2(ty - SHEET.houseY, tx - SHEET.hackX);
   // Small deterministic wobble so the AI is strong but beatable; no runtime randomness.
-  const wobble = Math.sin(tx * 0.013 + ty * 0.017) * 0.006;
+  const wobble = Math.sin(tx * 0.013 + ty * 0.017 + (state ? state.shotIndex * 1.37 + state.end : 0)) * 0.006 * (state && state.aiError ? state.aiError : 1);
   return { angle: angle + wobble, power: clamp(power, 0.3, 1), spin: tx > SHEET.houseX ? -0.7 : 0.7, type, call };
 }
 

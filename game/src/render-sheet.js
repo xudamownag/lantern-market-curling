@@ -12,6 +12,7 @@ export function drawNightMarketRink(ctx, state) {
   drawBrushTrails(ctx, state.stones);
   if (state.aimLine) drawAimLine(ctx, state.aimLine);
   for (const stone of state.stones) drawCurlingStone(ctx, stone);
+  if (state.particles) drawSweepParticles(ctx, state.particles);
   if (state.sweepingStone) drawSweepers(ctx, state.sweepingStone, state.time);
 }
 
@@ -110,6 +111,11 @@ function drawAimLine(ctx, points) {
   });
   const last = points[points.length - 1];
   if (last) {
+    // Ghost stone: where the preview says this throw comes to rest.
+    ctx.globalAlpha = 0.45; drawCurlingStone(ctx, { team: 'you', x: last.x, y: last.y, angle: 0.6 });
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#8f1d12'; ctx.font = '900 17px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('PREVIEW', last.x, last.y - 34);
     ctx.strokeStyle = '#e63b2e'; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(last.x, last.y, 24, 0, 7); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(last.x - 32, last.y); ctx.lineTo(last.x + 32, last.y);
@@ -150,6 +156,14 @@ function drawSweepers(ctx, stone, time) {
   ctx.strokeStyle = '#8f1d12'; ctx.lineWidth = 5;
   ctx.strokeText('SWEEP! SWEEP!', stone.x + 40, stone.y - 58);
   ctx.fillText('SWEEP! SWEEP!', stone.x + 40, stone.y - 58);
+}
+
+function drawSweepParticles(ctx, particles) {
+  for (const p of particles) {
+    ctx.save(); ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.gold ? '#ffd166' : '#ffffff';
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.restore();
+  }
 }
 
 export function roundRect(ctx, x, y, w, h, r) {

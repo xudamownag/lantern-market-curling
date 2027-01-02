@@ -1,4 +1,4 @@
-# Lantern Market Curling
+# Lantern Market Curling — call the shot, bend it with the broom, out-skip the AI
 
 A complete original curling game under red-gold night-market lanterns, played in a desktop
 browser from static files with keyboard and mouse. Four ends against the AI Skip: call your
@@ -7,7 +7,12 @@ Hammer and last-stone advantage decide close ends; closest stone scores.
 
 ## Play
 
-- Mouse aims; hold mouse or Space to charge power; release to throw.
+- Pick a difficulty on the title screen: `1` Casual, `2` Club, `3` Master (the AI
+  Skip's aim tightens). A trajectory preview with a ghost stone shows where your
+  throw comes to rest, and a first-shot hint teaches the controls in game.
+- Mouse or touch aims; hold mouse, touch or Space to charge power; release to throw.
+  Sweeping throws up ice spray and a broom swish; the final screen tallies your
+  shots, takeouts, ends won and best end.
 - `1` draw, `2` guard, `3` takeout; `Q`/`E` spin; arrow keys fine-aim.
 - While your stone slides, hold mouse or Space to sweep: less friction, swept lane steers it.
 - `R` rematch after the final score.

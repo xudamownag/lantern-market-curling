@@ -1,10 +1,10 @@
 // Lantern Market Curling: match state machine, keyboard+mouse play, AI turns, screenshot scenes.
-import { MATCH, SHEET, SHOT_TYPES, VIEW, clamp } from './config.js';
+import { DIFFICULTIES, MATCH, SHEET, SHOT_TYPES, VIEW, clamp } from './config.js';
 import { anyStoneMoving, collideStones, launchStone, stepStonePhysics } from './physics.js';
 import { nextHammerTeam, scoreEnd, shotOrderForEnd } from './scoring.js';
 import { planAiShot, simulateAiLine } from './ai-skip.js';
 import { drawNightMarketRink } from './render-sheet.js';
-import { drawAimMeters, drawScoreboardHud, drawShotCallBanner, drawTitleScreen, drawVictoryScreen } from './render-hud.js';
+import { drawAimMeters, drawScoreboardHud, drawShotCallBanner, drawTitleScreen, drawTutorialHint, drawVictoryScreen } from './render-hud.js';
 import { playCollisionClack, playEndBell, playLaunchSound, playSweepSwish, playVictoryFanfare } from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -17,6 +17,8 @@ const state = {
   shotIndex: 0, stones: [], score: { you: 0, ai: 0 }, endLog: [],
   aimAngle: -0.02, power: 0.62, spin: 0.8, shotType: 'draw', charging: false, chargeDir: 1,
   sweeping: false, sweepingStone: null, aimLine: null, banner: '', bannerUntil: 0, aiTimer: 0, settleTimer: 0,
+  difficulty: 'club', aiError: DIFFICULTIES.club.aiError, tutorial: true, particles: [],
+  stats: { shots: 0, takeouts: 0, endsWon: 0, bestEnd: 0 },
 };
 let mouse = { x: SHEET.houseX, y: SHEET.houseY, down: false };
 
@@ -27,6 +29,7 @@ function freshStone(team) {
 }
 function startMatch() {
   state.end = 1; state.hammer = 'you'; state.score = { you: 0, ai: 0 }; state.endLog = [];
+  state.stats = { shots: 0, takeouts: 0, endsWon: 0, bestEnd: 0 }; state.particles = [];
   startEnd();
 }
 function startEnd() {
@@ -56,6 +59,7 @@ function updateAimLine() {
 function throwLiveStone() {
   const stone = state.liveStone; if (!stone || state.phase !== 'aim') return;
   launchStone(stone, state.aimAngle, state.power, state.spin);
+  if (currentTeam() === 'you') { state.stats.shots++; state.tutorial = false; }
   state.phase = 'sliding'; state.aimLine = null; state.charging = false;
   setBanner(`${SHOT_TYPES[state.shotType].label}! ${currentTeam() === 'you' ? 'HOLD SPACE / MOUSE TO SWEEP' : 'AI STONE AWAY'}`, 2.6);
   playLaunchSound();
@@ -66,6 +70,7 @@ function finishShot() {
   if (state.shotIndex < state.order.length) { beginTurn(); return; }
   const result = scoreEnd(state.stones);
   if (result.team) state.score[result.team] += result.points;
+  if (result.team === 'you') { state.stats.endsWon++; state.stats.bestEnd = Math.max(state.stats.bestEnd, result.points); }
   state.endLog.push(`END ${state.end}: ${result.label}`);
   state.hammer = nextHammerTeam(state.hammer, result);
   playEndBell();
@@ -77,6 +82,8 @@ function finishShot() {
 }
 function stepGame(dt) {
   state.time += dt;
+  for (const pt of state.particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt * 1.6; }
+  state.particles = state.particles.filter((pt) => pt.life > 0);
   if (state.banner && state.time > state.bannerUntil && state.phase !== 'victory') state.banner = '';
   if (state.phase === 'aim' && currentTeam() === 'ai') {
     state.aiTimer -= dt; if (state.aiTimer <= 0) throwLiveStone();
@@ -91,12 +98,18 @@ function stepGame(dt) {
     const live = state.liveStone;
     state.sweepingStone = state.sweeping && live.moving ? live : null;
     if (state.sweepingStone && Math.floor(state.time * 6) !== Math.floor((state.time - dt) * 6)) playSweepSwish();
+    if (state.sweepingStone) for (let i = 0; i < 3; i++) {
+      const a = state.time * 37 + i * 2.1;
+      state.particles.push({ x: live.x + 34 + Math.sin(a) * 26, y: live.y + Math.cos(a * 1.3) * 34,
+        vx: -60 - (i * 23 % 50), vy: Math.sin(a) * 40, r: 2.5 + (i % 3), life: 0.9, gold: i === 0 });
+    }
     for (const stone of state.stones) stepStonePhysics(stone, dt, state.sweeping && stone === live);
     for (let i = 0; i < state.stones.length; i++) for (let j = i + 1; j < state.stones.length; j++) {
       const before = Math.hypot(state.stones[i].vx, state.stones[i].vy);
       if (collideStones(state.stones[i], state.stones[j]) && before > 120) {
         playCollisionClack(clamp(before / 800, 0, 1));
-        if (before > 420) setBanner('TAKEOUT! STONE SMASHED AWAY', 1.8);
+        if (before > 420) { setBanner('TAKEOUT! STONE SMASHED AWAY', 1.8);
+          if (currentTeam() === 'you') state.stats.takeouts++; }
       }
     }
     // Stones knocked out of the sheet are removed, as in real curling.
@@ -113,6 +126,7 @@ function drawGame() {
   ctx.setTransform(canvas.width / VIEW.width, 0, 0, canvas.height / VIEW.height, 0, 0);
   drawNightMarketRink(ctx, state);
   drawScoreboardHud(ctx, state);
+  drawTutorialHint(ctx, state);
   if (state.phase === 'title') drawTitleScreen(ctx, state);
   if (state.phase === 'victory') drawVictoryScreen(ctx, state);
   if (state.phase === 'aim' && currentTeam() === 'you') drawAimMeters(ctx, state);
@@ -136,7 +150,9 @@ canvas.addEventListener('pointermove', (event) => {
   }
 });
 canvas.addEventListener('pointerdown', (event) => {
-  mouse.down = true;
+  mouse = { ...canvasPoint(event), down: true };
+  if (state.phase === 'aim' && currentTeam() === 'you' && !state.charging)
+    state.aimAngle = clamp(Math.atan2(mouse.y - SHEET.houseY, mouse.x - SHEET.hackX), -0.24, 0.24);
   if (state.phase === 'title') { startMatch(); return; }
   if (state.phase === 'aim' && currentTeam() === 'you') { state.charging = true; state.chargeDir = 1; }
   if (state.phase === 'sliding') state.sweeping = true;
@@ -148,6 +164,10 @@ addEventListener('pointerup', () => {
 });
 addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
+  if ((state.phase === 'title' || state.phase === 'victory') && DIFFICULTIES[key === '1' ? 'casual' : key === '2' ? 'club' : key === '3' ? 'master' : '']) {
+    const d = Object.values(DIFFICULTIES).find((x) => x.key === key);
+    state.difficulty = d.id; state.aiError = d.aiError; setBanner(`${d.label} — ${d.blurb.toUpperCase()}`, 2); return;
+  }
   if (state.phase === 'title' && (key === 'enter' || key === ' ')) { startMatch(); return; }
   if (key === 'r' && state.phase === 'victory') { startMatch(); return; }
   if (state.phase === 'aim' && currentTeam() === 'you') {
@@ -181,6 +201,8 @@ function placeStone(team, x, y, trailFrom) {
 }
 function setupScreenshotScene(name) {
   state.time = 3.2; state.end = 3; state.hammer = 'you'; state.score = { you: 3, ai: 2 };
+  state.difficulty = 'club'; state.tutorial = name === 'aim';
+  state.stats = { shots: 14, takeouts: 3, endsWon: 3, bestEnd: 3 }; state.particles = [];
   state.order = shotOrderForEnd('you', MATCH.stonesPerEnd); state.shotIndex = 5;
   state.stones = [];
   placeStone('ai', SHEET.houseX + 34, SHEET.houseY - 40, { x: SHEET.hackX, y: SHEET.houseY });
@@ -200,6 +222,8 @@ function setupScreenshotScene(name) {
     state.phase = 'sliding'; state.shotIndex = 6;
     const live = placeStone('you', SHEET.houseX - 210, SHEET.houseY - 18, { x: SHEET.hackX, y: SHEET.houseY });
     live.moving = true; state.liveStone = live; state.sweeping = true; state.sweepingStone = live;
+    for (let i = 0; i < 42; i++) state.particles.push({ x: live.x + 10 + (i * 37 % 90), y: live.y - 44 + (i * 53 % 88),
+      vx: 0, vy: 0, r: 2.5 + (i % 3), life: 0.45 + (i % 5) * 0.12, gold: i % 4 === 0 });
     setBanner('SWEEPING BENDS THE LINE — BRUSH TRAIL GLOWS', 99);
   } else if (name === 'final') {
     state.phase = 'victory'; state.end = 4; state.score = { you: 6, ai: 4 }; state.shotIndex = 8;

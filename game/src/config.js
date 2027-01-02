@@ -13,6 +13,11 @@ export const SHOT_TYPES = {
   guard: { id: 'guard', label: 'GUARD', key: '2', power: 0.48, blurb: 'stop in front, protect' },
   takeout: { id: 'takeout', label: 'TAKEOUT', key: '3', power: 0.92, blurb: 'smash their stone out' },
 };
+export const DIFFICULTIES = {
+  casual: { id: 'casual', label: 'CASUAL', key: '1', aiError: 2.6, blurb: 'AI wobbles, learn the ice' },
+  club: { id: 'club', label: 'CLUB', key: '2', aiError: 1.4, blurb: 'a fair night-market match' },
+  master: { id: 'master', label: 'MASTER', key: '3', aiError: 0.45, blurb: 'the Skip rarely misses' },
+};
 export const PHYSICS = { friction: 235, sweepFriction: 145, curl: 30, restitution: 0.92, stopSpeed: 9 };
 export function otherTeam(team) { return team === 'you' ? 'ai' : 'you'; }
 export function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
